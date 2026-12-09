@@ -8,7 +8,7 @@ from backend.app.core.seguridad import (
     obtener_usuario_actual,
     decodificar_token,
 )
-from backend.app.core.reparto import generar_pin_diario
+from backend.app.negocio.accesos_jornada import generar_pin_diario
 from backend.app.core.errores import ErrorNoAutorizado
 
 

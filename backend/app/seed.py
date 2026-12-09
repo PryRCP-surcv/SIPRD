@@ -4,7 +4,7 @@ El esquema de 13 tablas se administra mediante schema_siprd_grupo.sql. La API no
 crea tablas ni inserta datos de demostración al iniciar, para no alterar Neon.
 """
 from sqlalchemy import text
-from backend.app.core.db import AsyncSessionLocal
+from backend.app.datos.db import AsyncSessionLocal
 
 async def inicializar_bd():
     async with AsyncSessionLocal() as session:

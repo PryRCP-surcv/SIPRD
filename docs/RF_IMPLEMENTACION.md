@@ -1,5 +1,19 @@
 # SIPRD: implementación de los flujos funcionales
 
+La [lista vigente de siete requisitos](../SIPRD_Contexto_Proyecto.md#4-los-siete-rf-acordados-para-actualizar-la-documentación) reemplaza la numeración histórica de este documento. En Configuración, **Consulta de recepción** permite buscar por nombre y revisar condiciones vigentes. **Mantenimiento de recepción** contiene las acciones para registrar, editar o retirar reglas. En Algoritmo, **Editar** abre directamente el mantenimiento.
+
+El registro de efectivo, la liquidación y el seguimiento mediante enlace se pueden verificar con PostgreSQL local y pedidos de demostración. El pago con proveedor queda pendiente de decisión. Los casos de contraste manual descritos más abajo corresponden a cobros registrados por el reparto.
+
+## Verificación del 1 de diciembre de 2026
+
+- En el sitio publicado se comprobó el ingreso como asistente, la búsqueda en Consulta y la apertura del formulario en Mantenimiento.
+- En una copia local de PostgreSQL pasaron 17 comprobaciones del flujo integrado y cuatro comprobaciones de permisos, usuarios y orden. Las pruebas incluyeron confirmación de rutas, ingreso por placa, evidencia, cobro, cierre y exportación a Excel.
+- Las jornadas sintéticas del 28 y 29 de noviembre y del 2 de diciembre recomendaron cinco, cuatro y seis vehículos, respectivamente. En una variante del 2 de diciembre con menor capacidad interna, seis vehículos resultaron insuficientes y el motor recomendó siete incluyendo un externo. El mismo pedido se programó a las 11:40 con una ventana de 08:00 a 15:00 y quedó sin asignar, con motivo, al cambiar la ventana a 01:00–02:00.
+- En la copia local se verificaron la consulta del portal, el rechazo de un enlace vencido, el registro de efectivo, el arqueo observado con motivo, su corrección y el saldo actualizado. Se restauró la base de prueba, se copiaron las evidencias y se recuperó una imagen autenticada idéntica a la original.
+- Los cambios de datos de estas pruebas se hicieron en la copia local. Queda por validar el flujo completo desde un celular físico y ensayar la recuperación de los respaldos del despliegue.
+
+## Referencia histórica
+
 Rama Git: `feature/rf-interfaz-original`. Base conectada: rama Neon `siprd-normalizado`, esquema `siprd`, 13 tablas. Se conserva el diseño, navegación y CSS de la interfaz original; se agregan los controles que requieren los flujos. Esta rama no está publicada en GitHub.
 
 ## Trazabilidad de los RF acordados
@@ -55,7 +69,8 @@ python -m uvicorn backend.app.main:app --reload --port 8000
 En una segunda terminal:
 
 ```bash
-npm install
+cd frontend
+npm ci
 npm run dev
 ```
 
@@ -63,8 +78,8 @@ En otra terminal, con la API en 8000 y el entorno Python activado:
 
 ```bash
 python -m unittest discover -s backend/tests -v
-npm test
-npm run build
+npm --prefix frontend test
+npm --prefix frontend run build
 SIPRD_TEST_API=http://127.0.0.1:8000/api/v1 python backend/scripts/verificar_demo_web.py
 SIPRD_TEST_API=http://127.0.0.1:8000/api/v1 python backend/scripts/verificar_permisos_orden.py
 ```
@@ -77,7 +92,7 @@ Para generar otra jornada ficticia: `python -m backend.scripts.preparar_demo_zon
 
 Las migraciones `backend/migrations/002_reparto_zonas.sql`, `003_permisos_roles.sql` y `004_politica_roles_cobranzas_y_pin.sql` son aditivas y ya están aplicadas a la rama normalizada de este equipo. Un integrante que use otra base con el modelo de 13 tablas debe aplicarlas mediante conexión directa y configurar su `.env`; actualizar el código Git no actualiza automáticamente su base local. No ejecutar otra vez el script que recrea el esquema para instalar estas mejoras.
 
-Los comprobantes y evidencias se guardan en `backend/uploads`; PostgreSQL conserva sus referencias. Para que reparto y Tesorería vean los mismos archivos, todos deben utilizar el mismo backend. Compartir únicamente la base Neon entre backends locales independientes no comparte fotografías. Esta carpeta debe conservarse al desplegar y no se sube a Git. Para probar desde un teléfono en la misma red, servir Vite con `npm run dev -- --host 0.0.0.0` y abrir la IP del equipo; la conexión a la API utiliza el proxy de Vite.
+Los comprobantes y evidencias se guardan en `backend/uploads`; PostgreSQL conserva sus referencias. Para que reparto y Tesorería vean los mismos archivos, todos deben utilizar el mismo backend. Compartir únicamente la base Neon entre backends locales independientes no comparte fotografías. Esta carpeta debe conservarse al desplegar y no se sube a Git. Para probar desde un teléfono en la misma red, servir Vite desde `frontend/` con `npm run dev -- --host 0.0.0.0` y abrir la IP del equipo; la conexión a la API utiliza el proxy de Vite.
 
 Tesorería hace el contraste bancario manualmente; no existe conexión automática con bancos. Las matrices y trazados usan OSRM cuando está disponible. Se informa una estimación geográfica si falla el servicio; los tiempos incluyen un margen urbano y no corresponden a tráfico medido en vivo. Los polígonos son zonas operativas, no límites oficiales de distritos. La recepción de pedidos corporativos dispone de una API de importación validada; esta demostración usa pedidos sintéticos persistidos y no conecta directamente con Tomapedidos ni con su SQL corporativo.
 

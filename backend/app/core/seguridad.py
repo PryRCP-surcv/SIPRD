@@ -7,7 +7,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import List, Optional
 from backend.app.core.config import settings
 from backend.app.core.errores import ErrorNoAutorizado, ErrorAccesoDenegado
-from backend.app.core.db import get_db
+from backend.app.datos.db import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.tiempo import ahora
 
@@ -72,7 +72,7 @@ async def obtener_usuario_actual(
     payload = decodificar_token(credenciales.credentials)
     if payload.get("tipo") != "access":
         raise ErrorNoAutorizado("Token inválido para esta operación")
-    from backend.app.models import Usuario
+    from backend.app.datos.modelos import Usuario
 
     try:
         user = await db.get(Usuario, int(payload.get("sub", "")))
@@ -89,7 +89,7 @@ async def obtener_usuario_actual(
             "La clave de reparto venció. Solicite la clave de la jornada."
         )
     if user.rol == "REPARTIDOR":
-        from backend.app.models import Vehiculo
+        from backend.app.datos.modelos import Vehiculo
 
         vehiculo = await db.get(Vehiculo, user.id_vehiculo)
         if not vehiculo or not vehiculo.activo:

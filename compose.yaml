@@ -1,0 +1,17 @@
+services:
+  siprd:
+    build: .
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Indica la conexión PostgreSQL de SIPRD}
+      JWT_SECRET: ${JWT_SECRET:?Indica la clave JWT de SIPRD}
+      ENTORNO: ${ENTORNO:-produccion}
+      PAGOS_DEMO: ${PAGOS_DEMO:-false}
+      MP_MODO: deshabilitado
+    ports:
+      - "127.0.0.1:${SIPRD_HTTP_PORT:-8080}:8000"
+    volumes:
+      - adjuntos:/var/lib/siprd/uploads
+    restart: unless-stopped
+
+volumes:
+  adjuntos:

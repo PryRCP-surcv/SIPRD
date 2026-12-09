@@ -8,24 +8,24 @@ from fastapi.responses import JSONResponse
 from backend.app.core.config import settings
 from backend.app.core.errores import ErrorDominio, manejador_error_dominio
 from backend.app.core.logging import configurar_logging, logger
-from backend.app.core.db import engine, AsyncSessionLocal
+from backend.app.datos.db import engine, AsyncSessionLocal
 from backend.app.seed import inicializar_bd
 
 # Importar routers modulares
-from backend.app.modules.auth.router import router as auth_router
-from backend.app.modules.usuarios.router import router as usuarios_router
-from backend.app.modules.vehiculos.router import router as vehiculos_router
-from backend.app.modules.clientes.router import router as clientes_router
-from backend.app.modules.reglas_atencion.router import router as reglas_router
-from backend.app.modules.pedidos.router import router as pedidos_router
-from backend.app.modules.planificacion.router import router as planificacion_router
-from backend.app.modules.reparto.router import router as reparto_router
-from backend.app.modules.incidencias.router import router as incidencias_router
-from backend.app.modules.cobranzas.router import router as cobranzas_router
-from backend.app.modules.cobranzas.liquidaciones import router as liquidaciones_router
-from backend.app.modules.portal.router import router as portal_router
-from backend.app.modules.auditoria.router import router as auditoria_router
-from backend.app.modules.reparto.accesos import router as accesos_router
+from backend.app.presentacion.routers.auth import router as auth_router
+from backend.app.presentacion.routers.usuarios import router as usuarios_router
+from backend.app.presentacion.routers.vehiculos import router as vehiculos_router
+from backend.app.presentacion.routers.clientes import router as clientes_router
+from backend.app.presentacion.routers.reglas_atencion import router as reglas_router
+from backend.app.presentacion.routers.pedidos import router as pedidos_router
+from backend.app.presentacion.routers.planificacion import router as planificacion_router
+from backend.app.presentacion.routers.reparto import router as reparto_router
+from backend.app.presentacion.routers.incidencias import router as incidencias_router
+from backend.app.presentacion.routers.cobranzas import router as cobranzas_router
+from backend.app.presentacion.routers.liquidaciones import router as liquidaciones_router
+from backend.app.presentacion.routers.portal import router as portal_router
+from backend.app.presentacion.routers.auditoria import router as auditoria_router
+from backend.app.presentacion.routers.accesos import router as accesos_router
 
 configurar_logging()
 
@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
     logger.info("Esquema de base de datos verificado.")
 
     async def rotacion_diaria():
-        from backend.app.core.reparto import asegurar_accesos, LIMA
+        from backend.app.negocio.accesos_jornada import asegurar_accesos, LIMA
         from datetime import datetime, timedelta
 
         while True:
@@ -86,6 +86,7 @@ app.add_middleware(
 @app.middleware("http")
 async def structlog_middleware(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+    request.state.request_id = request_id
     inicio = time.time()
     response = await call_next(request)
     duracion = time.time() - inicio
@@ -118,17 +119,25 @@ async def salud():
 
 
 from sqlalchemy import select, text
-from backend.app.models import Usuario
+from backend.app.datos.modelos import Usuario
 
 
 @app.get("/listo", tags=["Sistema"])
-async def listo():
+async def listo(request: Request):
+    etapa = "conexion_postgresql"
     try:
         async with AsyncSessionLocal() as session:
-            await session.execute(select(Usuario).limit(1))
-            await session.execute(text("SELECT 1 FROM siprd.pagos_digitales LIMIT 1"))
+            for etapa, consulta in (
+                ("esquema_usuarios", select(Usuario).limit(1)),
+                ("esquema_pagos", text("SELECT 1 FROM siprd.pagos_digitales LIMIT 1")),
+            ):
+                inicio = time.perf_counter()
+                await session.execute(consulta)
+                logger.info("listo_etapa", request_id=request.state.request_id,
+                            etapa=etapa, duracion_ms=round((time.perf_counter() - inicio) * 1000, 2))
         return {"estado": "LISTO", "bd": "CONECTADA"}
     except Exception:
+        logger.warning("listo_error", request_id=request.state.request_id, etapa=etapa)
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={

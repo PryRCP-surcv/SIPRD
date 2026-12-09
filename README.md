@@ -108,66 +108,47 @@ El sistema fue diseñado y auditado bajo estándares de usabilidad, ergonomía c
 
 ## Estructura del proyecto
 
+```text
+SIPRD/
+├── frontend/                       React y Vite
+│   ├── src/
+│   │   ├── app/                    Arranque, navegación y contextos
+│   │   ├── modulos/                Planificación, reparto, cobranzas y demás vistas
+│   │   ├── compartido/             Componentes, adaptadores y utilidades
+│   │   ├── infraestructura/http/   Cliente REST
+│   │   └── __tests__/               Pruebas del frontend
+│   ├── public/                     Archivos estáticos
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+├── backend/                        FastAPI
+│   ├── app/
+│   │   ├── presentacion/routers/    Endpoints HTTP
+│   │   ├── negocio/                Servicios y reglas
+│   │   ├── datos/                  Sesión, modelos y repositorios
+│   │   └── infraestructura/         Servicios externos y archivos
+│   └── migrations/                 Migraciones de PostgreSQL
+└── motor/                          Motor de ruteo invocado por el backend
 ```
-siprd-frontend/
-├── public/
-│   └── login-bg.png            # Asset de fondo para pantalla corporativa
-├── src/
-│   ├── components/
-│   │   ├── common/
-│   │   │   ├── Modal.jsx         # Modal accesible con Escape y trampa de foco (H3)
-│   │   │   ├── ConfirmDialog.jsx # Diálogo destructivo para prevención de errores (H5)
-│   │   │   └── HelpDrawer.jsx    # Centro de Ayuda y matriz de heurísticas UX (H10)
-│   │   ├── Cobranzas.jsx         # Validación de pagos con Undo y exportación CSV
-│   │   ├── Configuracion.jsx     # Maestro vehículos + reglas cliente con ConfirmDialog
-│   │   ├── FleetTrial.jsx        # Tanteo de flota (escenarios N vehículos)
-│   │   ├── Inicio.jsx            # Dashboard del día con KPIs y filtros
-│   │   ├── Login.jsx             # Pantalla de autenticación corporativa WCAG 2.1
-│   │   ├── OrdersPanel.jsx       # Tabla con búsqueda (✕), ordenamiento y conflictos
-│   │   ├── ParamsBar.jsx         # Barra de parámetros del algoritmo
-│   │   ├── Registros.jsx         # Log de auditoría con exportación a CSV
-│   │   ├── RouteMap.jsx          # Mapa SVG de rutas con leyenda
-│   │   ├── Rutas.jsx             # Gestión en vivo con soporte de Deshacer (Undo)
-│   │   ├── Sidebar.jsx           # Navegación con atajos de teclado y ayuda
-│   │   ├── TopBar.jsx            # Cabecera con estado en línea y botón de ayuda
-│   │   └── TruckStats.jsx        # Estadísticas de camiones con exportación CSV
-│   ├── context/
-│   │   ├── AuthContext.jsx       # Autenticación + roles (RNF-02)
-│   │   ├── AuditContext.jsx      # Log de auditoría (RF-13 / RNF-09)
-│   │   └── ToastContext.jsx      # Sistema global de notificaciones y Deshacer (H1/H3)
-│   ├── data/
-│   │   ├── mock.js               # Pedidos, vehículos, constantes
-│   │   └── mockRutas.js          # Rutas activas, cobros, config vehículos
-│   ├── lib/
-│   │   └── planner.js            # Motor de optimización CVRPTW
-│   ├── App.jsx                   # Enrutamiento, atajos globales y modales accesibles
-│   ├── index.css                 # Design system (tokens 4px/8px, WCAG 2.1 AA, Toasts)
-│   └── main.jsx                  # Punto de entrada con proveedores de contexto
-├── .gitignore
-├── package.json
-├── README.md
-└── vite.config.js
-```
-
----
 
 ## Instalación y ejecución
 
+Desde la raíz del repositorio, con el entorno de Python activo y la configuración de base de datos en `.env`:
+
 ```bash
-# Clonar el repositorio desde GitHub
-git clone https://github.com/JAHMILFM/SIPRD.git
-cd siprd-frontend
-
-# Instalar dependencias
-npm install
-
-# Iniciar servidor de desarrollo
-npm run dev
-# → http://localhost:5173
-
-# Compilar para producción (validación de build)
-npm run build
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.app.main:app --reload --port 8000
 ```
+
+En otra terminal, desde la misma raíz:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Abre [SIPRD en localhost](http://localhost:5173/). Desde `frontend/`, usa `npm test` para las pruebas y `npm run build` para generar `frontend/dist/`. Si FastAPI sirve la web y se inicia desde la raíz del repositorio, configura `FRONTEND_DIST=frontend/dist`.
 
 ---
 

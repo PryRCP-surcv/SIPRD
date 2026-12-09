@@ -77,6 +77,8 @@ def permiso_peticion(path, method, rol):
             return "algoritmo"
         return ("algoritmo", "rutas")
     if "/incidencias" in path:
+        if path.startswith("/api/v1/reparto/paradas/") and method == "POST" and rol == "REPARTIDOR":
+            return "reparto"
         return "rutas"
     if "/reparto" in path:
         return "reparto" if rol == "REPARTIDOR" or method != "GET" else "rutas"

@@ -1,0 +1,197 @@
+// Modelo fisico PostgreSQL: 13 tablas del ERD abierto en pgAdmin.
+// timestamptz = timestamp with time zone; time = time without time zone.
+// increment representa identidad; el SQL fuente utiliza GENERATED ALWAYS AS IDENTITY.
+
+Table siprd.auditoria {
+  id_auditoria bigint [pk, increment, not null]
+  id_usuario bigint
+  entidad varchar(50) [not null]
+  id_entidad bigint [not null]
+  accion varchar(30) [not null]
+  valor_anterior jsonb
+  valor_nuevo jsonb
+  fecha_hora timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table siprd.clientes {
+  id_cliente bigint [pk, increment, not null]
+  codigo_externo varchar(80) [not null, unique]
+  razon_social varchar(200) [not null]
+  direccion varchar(300) [not null]
+  distrito varchar(100)
+  provincia varchar(100)
+  latitud numeric(9,6)
+  longitud numeric(9,6)
+  activo boolean [not null, default: true]
+  fecha_creacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table siprd.cobros {
+  id_cobro bigint [pk, increment, not null]
+  id_parada bigint [not null]
+  medio_pago varchar(20) [not null]
+  monto numeric(12,2) [not null]
+  numero_operacion varchar(100)
+  url_comprobante text
+  nombre_archivo varchar(255)
+  tipo_mime varchar(100)
+  estado varchar(20) [not null, default: 'PENDIENTE']
+  observacion varchar(1000)
+  id_usuario_registro bigint [not null]
+  id_usuario_validador bigint
+  fecha_registro timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  fecha_validacion timestamptz
+}
+
+Table siprd.evidencias_entrega {
+  id_evidencia bigint [pk, increment, not null]
+  id_parada bigint [not null]
+  url_archivo text [not null]
+  nombre_archivo varchar(255) [not null]
+  tipo_mime varchar(100) [not null]
+  descripcion varchar(500)
+  id_usuario_registro bigint [not null]
+  fecha_registro timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  indexes {
+    id_parada [name: 'ix_evidencias_parada']
+  }
+}
+
+Table siprd.incidencias {
+  id_incidencia bigint [pk, increment, not null]
+  id_parada bigint [not null]
+  tipo varchar(35) [not null]
+  descripcion varchar(1000) [not null]
+  estado varchar(20) [not null, default: 'ABIERTA']
+  id_usuario_registro bigint [not null]
+  fecha_hora timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table siprd.paradas_ruta {
+  id_parada bigint [pk, increment, not null]
+  id_ruta bigint [not null]
+  id_pedido bigint [not null]
+  secuencia integer [not null]
+  eta_estimada timestamptz
+  hora_llegada_real timestamptz
+  distancia_anterior_km numeric(12,3) [not null, default: 0]
+  tiempo_servicio_min integer [not null, default: 0]
+  bloqueada_manual boolean [not null, default: false]
+  estado varchar(20) [not null, default: 'PENDIENTE']
+  fecha_creacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  indexes {
+    (id_ruta, id_pedido) [unique, name: 'uq_parada_pedido']
+    (id_ruta, secuencia) [unique, name: 'uq_parada_secuencia']
+  }
+}
+
+Table siprd.pedidos {
+  id_pedido bigint [pk, increment, not null]
+  codigo_externo varchar(80) [not null, unique]
+  id_cliente bigint [not null]
+  fecha_pedido timestamptz [not null]
+  fecha_programada date [not null]
+  peso_kg numeric(12,2) [not null, default: 0]
+  volumen_m3 numeric(12,3) [not null, default: 0]
+  importe_total numeric(12,2) [not null, default: 0]
+  estado varchar(20) [not null, default: 'PENDIENTE']
+  habilitado_despacho boolean [not null, default: true]
+  origen varchar(50) [not null, default: 'BASE_CORPORATIVA']
+  fecha_creacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table siprd.planificaciones {
+  id_planificacion bigint [pk, increment, not null]
+  id_planificacion_anterior bigint
+  fecha_operacion date [not null]
+  numero_version integer [not null, default: 1]
+  algoritmo varchar(50) [not null, default: 'GENETICO']
+  estado varchar(20) [not null, default: 'GENERADA']
+  id_usuario_creador bigint [not null]
+  id_usuario_confirmador bigint
+  fecha_confirmacion timestamptz
+  fecha_creacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  indexes {
+    (fecha_operacion, numero_version) [unique, name: 'uq_planificacion_version']
+  }
+}
+
+Table siprd.restricciones_cliente {
+  id_restriccion bigint [pk, increment, not null]
+  id_cliente bigint [not null]
+  tipo_restriccion varchar(25) [not null]
+  dia_semana smallint
+  fecha_especifica date
+  hora_inicio time
+  hora_fin time
+  observacion varchar(500)
+  activo boolean [not null, default: true]
+  fecha_creacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  fecha_actualizacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table siprd.roles {
+  id_rol bigint [pk, increment, not null]
+  nombre varchar(50) [not null, unique]
+  descripcion varchar(255)
+  activo boolean [not null, default: true]
+}
+
+Table siprd.rutas {
+  id_ruta bigint [pk, increment, not null]
+  id_planificacion bigint [not null]
+  id_vehiculo bigint [not null]
+  estado varchar(20) [not null, default: 'GENERADA']
+  distancia_total_km numeric(12,3) [not null, default: 0]
+  tiempo_estimado_min integer [not null, default: 0]
+  fecha_creacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  indexes {
+    (id_planificacion, id_vehiculo) [unique, name: 'uq_ruta_vehiculo_plan']
+    id_planificacion [name: 'ix_rutas_planificacion']
+  }
+}
+
+Table siprd.usuarios {
+  id_usuario bigint [pk, increment, not null]
+  id_rol bigint [not null]
+  nombres varchar(100) [not null]
+  apellidos varchar(100) [not null]
+  correo varchar(255) [not null, unique]
+  password_hash varchar(255) [not null]
+  activo boolean [not null, default: true]
+  fecha_creacion timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  indexes {
+    id_rol [name: 'ix_usuarios_rol']
+  }
+}
+
+Table siprd.vehiculos {
+  id_vehiculo bigint [pk, increment, not null]
+  codigo_externo varchar(80) [not null, unique]
+  placa varchar(20) [not null, unique]
+  marca varchar(80)
+  modelo varchar(80)
+  capacidad_kg numeric(12,2) [not null]
+  capacidad_m3 numeric(12,3) [not null]
+  estado_operativo varchar(20) [not null, default: 'DISPONIBLE']
+  activo boolean [not null, default: true]
+}
+
+Ref auditoria_id_usuario_fkey: siprd.auditoria.id_usuario > siprd.usuarios.id_usuario [delete: no action, update: no action]
+Ref cobros_id_parada_fkey: siprd.cobros.id_parada > siprd.paradas_ruta.id_parada [delete: no action, update: no action]
+Ref cobros_id_usuario_registro_fkey: siprd.cobros.id_usuario_registro > siprd.usuarios.id_usuario [delete: no action, update: no action]
+Ref cobros_id_usuario_validador_fkey: siprd.cobros.id_usuario_validador > siprd.usuarios.id_usuario [delete: no action, update: no action]
+Ref evidencias_entrega_id_parada_fkey: siprd.evidencias_entrega.id_parada > siprd.paradas_ruta.id_parada [delete: no action, update: no action]
+Ref evidencias_entrega_id_usuario_registro_fkey: siprd.evidencias_entrega.id_usuario_registro > siprd.usuarios.id_usuario [delete: no action, update: no action]
+Ref incidencias_id_parada_fkey: siprd.incidencias.id_parada > siprd.paradas_ruta.id_parada [delete: no action, update: no action]
+Ref incidencias_id_usuario_registro_fkey: siprd.incidencias.id_usuario_registro > siprd.usuarios.id_usuario [delete: no action, update: no action]
+Ref paradas_ruta_id_pedido_fkey: siprd.paradas_ruta.id_pedido > siprd.pedidos.id_pedido [delete: no action, update: no action]
+Ref paradas_ruta_id_ruta_fkey: siprd.paradas_ruta.id_ruta > siprd.rutas.id_ruta [delete: no action, update: no action]
+Ref pedidos_id_cliente_fkey: siprd.pedidos.id_cliente > siprd.clientes.id_cliente [delete: no action, update: no action]
+Ref planificaciones_id_planificacion_anterior_fkey: siprd.planificaciones.id_planificacion_anterior > siprd.planificaciones.id_planificacion [delete: no action, update: no action]
+Ref planificaciones_id_usuario_confirmador_fkey: siprd.planificaciones.id_usuario_confirmador > siprd.usuarios.id_usuario [delete: no action, update: no action]
+Ref planificaciones_id_usuario_creador_fkey: siprd.planificaciones.id_usuario_creador > siprd.usuarios.id_usuario [delete: no action, update: no action]
+Ref restricciones_cliente_id_cliente_fkey: siprd.restricciones_cliente.id_cliente > siprd.clientes.id_cliente [delete: no action, update: no action]
+Ref rutas_id_planificacion_fkey: siprd.rutas.id_planificacion > siprd.planificaciones.id_planificacion [delete: no action, update: no action]
+Ref rutas_id_vehiculo_fkey: siprd.rutas.id_vehiculo > siprd.vehiculos.id_vehiculo [delete: no action, update: no action]
+Ref usuarios_id_rol_fkey: siprd.usuarios.id_rol > siprd.roles.id_rol [delete: no action, update: no action]

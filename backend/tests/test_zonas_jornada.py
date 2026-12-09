@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from motor.motor.modelos import Punto, VehiculoVRP, InstanciaVRP
 from motor.motor.zonas import optimizar_zonas, zona_de
 from motor.motor.hibrido.evaluacion import evaluar_ruta
-from backend.app.core.planificacion import intervalos
+from backend.app.negocio.reglas_planificacion import intervalos
 
 
 class JornadaTest(unittest.TestCase):

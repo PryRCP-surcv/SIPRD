@@ -4,7 +4,8 @@ Solo actualiza ubicaciones de pedidos sintéticos abiertos; los códigos DEMO6 i
 """
 
 import argparse, os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from random import Random
 from zoneinfo import ZoneInfo
 from decimal import Decimal
 import psycopg
@@ -22,7 +23,10 @@ parser.add_argument(
     "--carga", nargs=4, type=int, metavar=("NORTE", "SUR", "ESTE", "CENTRO"),
     default=[24, 24, 12, 12], help="Cantidad de pedidos por zona.",
 )
+parser.add_argument("--noviembre", action="store_true", help="Completa las jornadas de noviembre hasta --fecha.")
 args = parser.parse_args()
+if args.noviembre and args.fecha.month != 11:
+    parser.error("--noviembre requiere una fecha de noviembre.")
 if any(not 0 <= n <= maximo for n, maximo in zip(args.carga, (24, 24, 12, 12))):
     parser.error("Use entre 0 y 24 para norte/sur y entre 0 y 12 para este/centro.")
 url = os.getenv("DATABASE_URL_DIRECT") or os.getenv("DATABASE_URL")
@@ -54,68 +58,83 @@ with psycopg.connect(url) as con:
                 "INSERT INTO siprd.vehiculos(codigo_externo,placa,marca,modelo,capacidad_kg,capacidad_m3,estado_operativo) VALUES (%s,%s,'DEMO','Reparto urbano',1500,8,'DISPONIBLE') ON CONFLICT(codigo_externo) DO NOTHING",
                 (f"DEMO6-V{i}", f"FIC-{i:03}"),
             )
-        # Coordenadas sintéticas distribuidas por sectores urbanos, todas pertenecen a su zona.
-        zonas = [
-            ('NORTE', 24, -11.955, -77.080, 0.012, 0.014),
-            ('SUR', 24, -12.165, -76.990, 0.011, 0.015),
-            ('ESTE', 12, -12.025, -76.945, 0.014, 0.015),
-            ('CENTRO', 12, -12.046, -77.074, 0.018, 0.018),
-        ]
+        c.executemany(
+            """INSERT INTO siprd.vehiculos
+               (codigo_externo,placa,marca,modelo,capacidad_kg,capacidad_m3,estado_operativo)
+               VALUES (%s,%s,%s,%s,%s,%s,'DISPONIBLE')
+               ON CONFLICT(codigo_externo) DO NOTHING""",
+            [
+                ("EXT-DEMO-01", "EXT-001", "Hyundai", "H100", 1500, 8),
+                ("EXT-DEMO-02", "EXT-002", "Kia", "K2500", 1650, 10),
+                ("EXT-DEMO-03", "EXT-003", "Isuzu", "NQR", 2100, 13),
+            ],
+        )
         from motor.motor.zonas import zona_de
-        for (zona, _, lat, lon, dy, dx), n in zip(zonas, args.carga):
-            for i in range(n):
-                code = f'DEMO6-{zona}-{i + 1:02}'
-                # Puntos separados entre aproximadamente 1.4 y 2.6 km,
-                # distribuidos por varios sectores urbanos dentro de la misma zona.
-                y = round(lat - (i // 4) * dy + (i % 2) * 0.001, 6)
-                x = round(lon + (i % 4) * dx + (i // 4) * (0.006 if zona == 'SUR' else 0.010 if zona == 'CENTRO' else 0.0) + (i // 4 % 2) * 0.001, 6)
-                assert zona_de(y, x) == zona, (code,y,x)
+
+        # Referencias urbanas aproximadas. Los locales y pedidos son ficticios.
+        sectores = {
+            "NORTE": [("Los Olivos", -11.974, -77.075), ("Independencia", -11.996, -77.052),
+                      ("Comas", -11.944, -77.052), ("San Martín de Porres", -12.006, -77.093)],
+            "SUR": [("Villa El Salvador", -12.215, -76.942), ("Villa María del Triunfo", -12.171, -76.936),
+                    ("Lurín", -12.267, -76.876), ("Pachacámac", -12.228, -76.858)],
+            "ESTE": [("Ate", -12.031, -76.918), ("Santa Anita", -12.054, -76.965),
+                     ("La Molina", -12.078, -76.931), ("Huaycán", -12.015, -76.826)],
+            "CENTRO": [("Breña", -12.059, -77.054), ("Jesús María", -12.078, -77.043),
+                       ("Lince", -12.086, -77.034), ("La Victoria", -12.071, -77.011),
+                       ("Pueblo Libre", -12.075, -77.064), ("Surquillo", -12.115, -77.011)],
+        }
+        perfiles = {
+            3: (9, 10, 9, 0),
+            4: (10, 11, 10, 11),
+            5: (19, 10, 10, 11),
+            6: (19, 19, 10, 11),
+            7: (19, 19, 19, 11),
+        }
+        patron = (4, 5, 4, 5, 4, 5, 3, 4, 5, 6, 4, 5, 4, 3)
+        primera = args.fecha.replace(day=1) if args.noviembre else args.fecha
+        for dia in (primera + timedelta(days=d) for d in range((args.fecha - primera).days + 1)):
+            objetivo = {18: 6, 24: 7, 28: 5}.get(dia.day, patron[(dia.day - 1) % len(patron)])
+            carga = perfiles[objetivo] if args.noviembre else args.carga
+            for (zona, barrios), n in zip(sectores.items(), carga):
+                # Conserva los pedidos sintéticos previos de esta jornada.
                 c.execute(
-                    "INSERT INTO siprd.clientes(codigo_externo,razon_social,direccion,distrito,provincia,latitud,longitud) VALUES (%s,%s,%s,%s,'Lima',%s,%s) ON CONFLICT(codigo_externo) DO NOTHING",
-                    (
-                        code,
-                        f"Cliente ficticio {zona} {i + 1:02}",
-                        f"Punto de demostración {zona} {i + 1:02}",
-                        zona,
-                        y,
-                        x,
-                    ),
+                    "SELECT count(*) FROM siprd.pedidos WHERE fecha_programada=%s AND origen='DEMO_ZONAS' AND codigo_externo LIKE %s",
+                    (dia, f"DEMO6-{zona}-%"),
                 )
-                c.execute(
-                    "SELECT id_cliente FROM siprd.clientes WHERE codigo_externo=%s",
-                    (code,),
-                )
-                cliente = c.fetchone()[0]
-                c.execute(
-                    "INSERT INTO siprd.restricciones_cliente(id_cliente,tipo_restriccion,hora_inicio,hora_fin,observacion) SELECT %s,'VENTANA_HORARIA','08:00','15:00','Horario de recepción de demostración' WHERE NOT EXISTS (SELECT 1 FROM siprd.restricciones_cliente WHERE id_cliente=%s AND observacion='Horario de recepción de demostración')",
-                    (cliente, cliente),
-                )
-                c.execute(
-                    "INSERT INTO siprd.pedidos(codigo_externo,id_cliente,fecha_pedido,fecha_programada,peso_kg,volumen_m3,importe_total,estado,habilitado_despacho,origen,latitud_entrega,longitud_entrega) VALUES (%s,%s,now(),%s,120,0.35,%s,'PENDIENTE',true,'DEMO_ZONAS',%s,%s) ON CONFLICT(codigo_externo) DO NOTHING",
-                    (
-                        f"{code}-{args.fecha}",
-                        cliente,
-                        args.fecha,
-                        Decimal("120") + i * 5,
-                        y,
-                        x,
-                    ),
-                )
-        for (zona, _, lat, lon, dy, dx), n in zip(zonas, args.carga):
-            for i in range(n):
-                code=f'DEMO6-{zona}-{i+1:02}'
-                y=round(lat-(i//4)*dy+(i%2)*0.001,6)
-                x=round(lon+(i%4)*dx+(i//4)*(0.006 if zona=='SUR' else 0.010 if zona=='CENTRO' else 0.0)+(i//4%2)*0.001,6)
-                c.execute('UPDATE siprd.clientes SET latitud=%s,longitud=%s WHERE codigo_externo=%s',(y,x,code))
-                c.execute("UPDATE siprd.pedidos SET latitud_entrega=%s,longitud_entrega=%s WHERE codigo_externo=%s AND cierre_financiero IS NULL AND estado IN ('PENDIENTE','PLANIFICADO')",(y,x,f'{code}-{args.fecha}'))
-        c.execute(
-            "SELECT count(*) FROM siprd.pedidos WHERE origen='DEMO_ZONAS' AND fecha_programada=%s",
-            (args.fecha,),
-        )
-        print(
-            "Jornada",
-            args.fecha,
-            ":",
-            c.fetchone()[0],
-            "pedidos sintéticos en la base de datos; seis vehículos FIC-001 a FIC-006.",
-        )
+                for i in range(max(n, c.fetchone()[0])):
+                    code = f"DEMO6-{zona}-{i + 1:02}"
+                    distrito, lat, lon = barrios[(i * 5 + i // len(barrios)) % len(barrios)]
+                    rng = Random(code)
+                    y = round(lat + rng.uniform(-0.007, 0.007), 6)
+                    x = round(lon + rng.uniform(-0.007, 0.007), 6)
+                    assert zona_de(y, x) == zona, (code, y, x)
+                    direccion = f"Local de demostración {i + 1:02} · {distrito}"
+                    c.execute(
+                        """INSERT INTO siprd.clientes(codigo_externo,razon_social,direccion,distrito,provincia,latitud,longitud)
+                           VALUES (%s,%s,%s,%s,'Lima',%s,%s)
+                           ON CONFLICT(codigo_externo) DO UPDATE SET
+                           latitud=excluded.latitud,longitud=excluded.longitud,
+                           direccion=excluded.direccion,distrito=excluded.distrito
+                           RETURNING id_cliente""",
+                        (code, f"Cliente ficticio {zona} {i + 1:02}", direccion, distrito, y, x),
+                    )
+                    cliente = c.fetchone()[0]
+                    c.execute(
+                        """INSERT INTO siprd.restricciones_cliente(id_cliente,tipo_restriccion,hora_inicio,hora_fin,observacion)
+                           SELECT %s,'VENTANA_HORARIA','08:00','15:00','Horario de recepción de demostración'
+                           WHERE NOT EXISTS (SELECT 1 FROM siprd.restricciones_cliente
+                           WHERE id_cliente=%s AND observacion='Horario de recepción de demostración')""",
+                        (cliente, cliente),
+                    )
+                    c.execute(
+                        """INSERT INTO siprd.pedidos(codigo_externo,id_cliente,fecha_pedido,fecha_programada,
+                           peso_kg,volumen_m3,importe_total,estado,habilitado_despacho,origen,latitud_entrega,longitud_entrega)
+                           VALUES (%s,%s,%s::date + time '07:00',%s,%s,%s,%s,'PENDIENTE',true,'DEMO_ZONAS',%s,%s)
+                           ON CONFLICT(codigo_externo) DO UPDATE SET
+                           latitud_entrega=excluded.latitud_entrega,longitud_entrega=excluded.longitud_entrega
+                           WHERE siprd.pedidos.origen='DEMO_ZONAS' AND siprd.pedidos.estado='PENDIENTE'
+                           AND siprd.pedidos.cierre_financiero IS NULL""",
+                        (f"{code}-{dia}", cliente, dia, dia, rng.randint(120, 132),
+                         Decimal(rng.randint(30, 55)) / 100, Decimal("120") + i * 5, y, x),
+                    )
+            print(f"{dia}: pedidos sintéticos preparados")
