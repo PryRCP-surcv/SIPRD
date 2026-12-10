@@ -21,10 +21,10 @@ Permite al asistente de Distribución generar, revisar y aprobar rutas optimizad
 |------|-----------|
 | UI | React 18 + Vite 5 |
 | Estilos & Design System | CSS puro (custom properties, tokens 4px/8px, WCAG 2.1/2.2 AA, sin dependencias pesadas) |
-| Lógica de planificación | `src/lib/planner.js` — heurística greedy CVRPTW + ventana horaria |
-| Estado global | React Context (`AuthContext`, `AuditContext`, `ToastContext`) |
-| Persistencia | In-memory + localStorage (sesión de usuario) |
-| Backend | **Pendiente** — `planner.js` es reemplazable por `POST /api/planes/optimizar` |
+| Lógica de planificación | Motor de rutas en Python (`motor/motor/`) con construcción por inserción y mejora local 2-opt |
+| Estado compartido del frontend | React Context para autenticación, auditoría, notificaciones y operación |
+| Persistencia | PostgreSQL para los datos de negocio, con acceso mediante SQLAlchemy |
+| Backend y API | FastAPI con endpoints REST bajo `/api/v1` |
 
 ---
 
@@ -130,6 +130,18 @@ SIPRD/
 │   └── migrations/                 Migraciones de PostgreSQL
 └── motor/                          Motor de ruteo invocado por el backend
 ```
+
+## Arquitectura y patrones de diseño
+
+SIPRD sigue una arquitectura cliente-servidor. El frontend React agrupa las pantallas por función en `frontend/src/modulos/` y utiliza el cliente HTTP de `frontend/src/infraestructura/http/cliente.js` para acceder a la API. El backend es un monolito modular organizado por capas. FastAPI registra los routers en `backend/app/main.py`, la capa de negocio coordina las operaciones y la capa de datos contiene los modelos y repositorios. Algunos servicios de negocio también realizan consultas directas con SQLAlchemy.
+
+| Patrón | Aplicación en SIPRD | Archivo de referencia |
+|---|---|---|
+| Provider | `AuthProvider` comparte la sesión con los componentes React que consumen el contexto de autenticación. | `frontend/src/app/context/AuthContext.jsx` |
+| Inyección de dependencias | FastAPI usa `Depends` para entregar al endpoint la sesión de base de datos y el usuario autorizado. | `backend/app/presentacion/routers/planificacion.py` |
+| Repositorio | El servicio de planificación obtiene vehículos disponibles y pedidos mediante funciones que encapsulan las consultas SQLAlchemy. | `backend/app/datos/repositorios/planificacion.py` |
+
+**Ejemplo de flujo.** Al generar un plan, `frontend/src/app/App.jsx` envía `POST /api/v1/planificaciones`. El router delega en `backend/app/negocio/planificacion.py`, que reúne los vehículos y pedidos, llama a `optimizar_zonas` en `motor/motor/zonas.py` y guarda el plan. En este flujo, el backend invoca el motor directamente como módulo Python.
 
 ## Instalación y ejecución
 
